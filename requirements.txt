@@ -1,0 +1,15 @@
+# Runtime and development dependencies.
+# Packaging metadata lives in pyproject.toml; this file is for `pip install -r`.
+
+# Core - floors track the oldest releases that support the Python floor (3.12)
+numpy>=2.1.0
+scikit-learn>=1.5.0
+scipy>=1.14.0
+psutil>=5.9.0
+
+# Testing
+pytest>=7.0.0
+
+# Optional - only needed by examples/kernel_mahalanobis_demo.py and
+# examples/local_metric_demo.py, which degrade gracefully without it.
+matplotlib>=3.3.0

@@ -1,0 +1,102 @@
+{
+  "environment": {
+    "platform": "macOS-27.2-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "processor": "Apple M3 Pro",
+    "versions": {
+      "python": "3.14.5",
+      "distmeasures": "0.1.0",
+      "numpy": "2.5.5",
+      "scipy": "1.18.1",
+      "scikit-learn": "1.10.0",
+      "numba": "0.68.1",
+      "rapidfuzz": "3.14.7",
+      "tslearn": "0.10.0"
+    },
+    "numba_used": true,
+    "repeats": 5
+  },
+  "results": [
+    {
+      "case": "euclidean, 2000 x 1000 rows of 50",
+      "reference": "SciPy cdist",
+      "ours_seconds": 0.022049874998629093,
+      "note": null,
+      "reference_seconds": 0.02002341696061194,
+      "max_abs_difference": 0.0,
+      "ours_numpy_seconds": 0.021502875024452806
+    },
+    {
+      "case": "manhattan, 2000 x 1000 rows of 50",
+      "reference": "SciPy cdist",
+      "ours_seconds": 0.021521707996726036,
+      "note": null,
+      "reference_seconds": 0.02040662500075996,
+      "max_abs_difference": 0.0,
+      "ours_numpy_seconds": 0.02171495894435793
+    },
+    {
+      "case": "cosine, 2000 x 1000 rows of 50 (as a distance)",
+      "reference": "SciPy cdist",
+      "ours_seconds": 0.011990417027845979,
+      "note": null,
+      "reference_seconds": 0.047585458029061556,
+      "max_abs_difference": 6.661338147750939e-16,
+      "ours_numpy_seconds": 0.012331458972766995
+    },
+    {
+      "case": "jaccard, 2000 x 1000 binary rows of 200 (as a distance)",
+      "reference": "SciPy cdist",
+      "ours_seconds": 0.012936457991600037,
+      "note": null,
+      "reference_seconds": 0.2747717909514904,
+      "max_abs_difference": 1.1102230246251565e-16,
+      "ours_numpy_seconds": 0.013354625087231398
+    },
+    {
+      "case": "euclidean pairwise, 2000 rows of 50 (condensed)",
+      "reference": "SciPy pdist",
+      "ours_seconds": 0.03355429193470627,
+      "note": null,
+      "reference_seconds": 0.020847292034886777,
+      "max_abs_difference": 0.0,
+      "ours_numpy_seconds": 0.031272207968868315
+    },
+    {
+      "case": "levenshtein_similarity, 500 x 500 words",
+      "reference": "rapidfuzz cdist",
+      "ours_seconds": 0.8803140000673011,
+      "note": "rapidfuzz's cdist returns float32, hence differences of order 1e-8.",
+      "reference_seconds": 0.007549416972324252,
+      "max_abs_difference": 2.750983607580082e-08,
+      "ours_numpy_seconds": 6.136005291016772
+    },
+    {
+      "case": "jaro_winkler, 500 x 500 words",
+      "reference": "rapidfuzz cdist",
+      "ours_seconds": 0.9381469999207184,
+      "note": "Two conventions differ. rapidfuzz, like Winkler's strcmp95, applies the prefix bonus only when the Jaro similarity exceeds 0.7, and rounds half the number of out-of-order matches down; this package applies the bonus always and keeps the half (Jaro's t = 1.5 for three out-of-order matches). Values agree where neither applies.",
+      "reference_seconds": 0.007851290982216597,
+      "max_abs_difference": 0.15901874886962752,
+      "ours_numpy_seconds": 0.9503210830735043
+    },
+    {
+      "case": "dtw, 100 x 100 series of length 100",
+      "reference": "tslearn cdist_dtw",
+      "ours_seconds": 0.16447383305057883,
+      "note": null,
+      "reference_seconds": 0.23843620799016207,
+      "max_abs_difference": 0.0,
+      "ours_numpy_seconds": 16.58479541609995
+    },
+    {
+      "case": "dtw with window 10, 100 x 100 series of length 100",
+      "reference": "tslearn cdist_dtw",
+      "ours_seconds": 0.06484812509734184,
+      "note": null,
+      "reference_seconds": 0.10967816703487188,
+      "max_abs_difference": 0.0,
+      "ours_numpy_seconds": 18.070068457978778
+    }
+  ]
+}

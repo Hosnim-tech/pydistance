@@ -1,0 +1,211 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    # Multi-line run: steps below are written for bash; Windows runners
+    # default to PowerShell, where a trailing backslash is not a line
+    # continuation and the for-loop is a different language.
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        # Every version pyproject declares support for. The floor is 3.12,
+        # which is what SPEC 0 asks for and what categorical_utils depends
+        # on: it sums with the builtin, which CPython 3.12 made
+        # Neumaier-compensated.
+        python-version: ['3.12', '3.13', '3.14']
+        # The package is used from Windows and macOS as much as from Linux,
+        # and some failures only show there, such as a non-ASCII character
+        # crashing a cp1252 console. Windows runs at the floor and the top of
+        # the range; macOS at the top, since it is the costliest runner.
+        include:
+          - os: windows-latest
+            python-version: '3.12'
+          - os: windows-latest
+            python-version: '3.14'
+          - os: macos-latest
+            python-version: '3.14'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .[test]
+          pip install pytest-cov
+
+      - name: Test suite
+        env:
+          DISTMEASURES_NO_PLOT: '1'
+        run: |
+          pytest tests/ -q \
+            --cov=distmeasures \
+            --cov-report=term-missing:skip-covered \
+            --cov-report=xml \
+            --cov-fail-under=100
+
+      - name: File and subprocess encodings are explicit
+        env:
+          DISTMEASURES_NO_PLOT: '1'
+        # An open() or subprocess call that relies on the locale encoding works
+        # on a UTF-8 machine and breaks on Windows (cp1252) or under LC_ALL=C.
+        # The tests that touch files and subprocesses run with that reliance
+        # turned into an error. The full suite and test_demo.py are not
+        # included: on Linux, scikit-learn's KMeans reaches joblib's loky
+        # backend, which reads cgroup files without an encoding and trips the
+        # same warning from third-party code.
+        run: |
+          python -X warn_default_encoding -W error::EncodingWarning -m pytest -q \
+            tests/test_io.py tests/test_core_contracts.py \
+            tests/test_remaining_paths.py tests/test_verification.py \
+            tests/test_registry.py tests/test_console_portability.py
+
+      - name: Examples
+        env:
+          DISTMEASURES_NO_PLOT: '1'
+          # Linux consoles are UTF-8, so a non-ASCII character in a print()
+          # passes here and crashes on a Windows console. Forcing the legacy
+          # Windows code page reproduces that failure on every runner.
+          PYTHONIOENCODING: 'cp1252:strict'
+        # Anything an example or the demo menu writes to stderr is a warning a
+        # user would see, so it fails the step on every OS instead of passing
+        # quietly in this log.
+        #
+        # The demo output is fingerprinted, with line endings normalised, so
+        # the Windows, macOS and Linux jobs can be compared: the same 91 demos
+        # should print the same numbers everywhere. Compare the sha256 lines.
+        run: |
+          for f in examples/*.py; do
+            echo "--- $f"
+            python "$f" > /dev/null 2> stderr.txt
+            if [ -s stderr.txt ]; then cat stderr.txt; exit 1; fi
+          done
+          echo "--- python -m distmeasures.demo (all 91)"
+          echo all | python -m distmeasures.demo > demo_output.txt 2> stderr.txt
+          if [ -s stderr.txt ]; then cat stderr.txt; exit 1; fi
+          python -c "import hashlib, re; out = open('demo_output.txt', 'rb').read().replace(b'\r\n', b'\n'); print('demos run:', len(re.findall(rb'^=== .+ \(.+\) ===$', out, re.M))); print('demo output sha256:', hashlib.sha256(out).hexdigest())"
+
+      # The report is for inspection only; the 100% coverage gate has already
+      # run above. Artifact storage is shared by every repository of the
+      # account, so a full quota must not turn a passing run red.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          # Name must be unique per matrix entry; upload-artifact@v4 rejects
+          # a second upload under a name that already exists.
+          name: coverage-${{ matrix.os }}-${{ matrix.python-version }}
+          path: coverage.xml
+          # A week rather than the default 90 days, for the same reason.
+          retention-days: 7
+
+  compiled:
+    # The test job runs without numba, so the string and time-series measures
+    # use their numpy formulation there. Here the [fast] extra is installed
+    # and the same tests run against the compiled kernels, which they compare
+    # with the numpy results. Windows is included because numba builds
+    # differently there.
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .[test,fast]
+      - name: Compiled kernels
+        env:
+          DISTMEASURES_NO_PLOT: '1'
+        run: |
+          python -c "from distmeasures.utils.compiled import HAVE_NUMBA; assert HAVE_NUMBA"
+          pytest -q tests/test_timeseries.py tests/test_text.py \
+            tests/test_compiled_and_parallel.py tests/test_cross.py \
+            tests/test_mode_agreement.py tests/test_registry.py
+      - name: The website builds
+        # Every page is generated from the package; a docstring or metadata
+        # change that breaks the generator shows here, not after a push to main.
+        run: python -W error docs/build_site.py site
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Install ruff
+        run: pip install ruff
+      - name: Unused imports, undefined and unused names
+        run: ruff check --select F401,F821,F841 --target-version py312 distmeasures
+      - name: Annotations stay modern for the declared Python floor
+        # py312, matching requires-python. The UP rules still apply in full:
+        # PEP 585 generics (3.9) and PEP 604 unions (3.10) both predate the
+        # floor, so nothing is excused by lowering the target.
+        run: ruff check --select UP006,UP007,UP045 --target-version py312 distmeasures
+      # examples/ is outside the package and outside sonar.sources, but it is
+      # the code users copy first. The rule set is narrower than the
+      # package's on purpose - the demos are written to be read aloud, so
+      # line length and whitespace are left alone, and only things that are
+      # wrong rather than untidy are enforced.
+      - name: The demos users copy from stay clean
+        # The website generator and the benchmark script are held to the same.
+        run: |
+          ruff check --select F401,F821,F841,F541,E722,B007,E701 \
+                     --target-version py312 examples docs benchmarks
+
+  types:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          # Deliberately one version while the test job runs a matrix: the
+          # budget is a measurement, and it moves with the interpreter as
+          # readily as with the stubs. Comparing it across three Pythons
+          # would need three budgets.
+          python-version: '3.14'
+          cache: pip
+      - name: Install
+        # The package itself, not just the checker: without numpy installed
+        # pyright cannot resolve any of the array types and reports noise
+        # instead of the errors this step exists to count.
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+          # Every typed dependency is pinned here and nowhere else. The error
+          # count depends on their stubs as much as on this package's source,
+          # so the budget is only meaningful against fixed versions; the test
+          # job deliberately floats so real breakage still surfaces.
+          #
+          # Bumping any of these means re-measuring TOTAL_BUDGET from what this
+          # job reports, not from a local run: the count is platform-dependent
+          # too.
+          pip install 'numpy==2.5.2' 'scipy==1.18.0' 'scikit-learn==1.9.0' \
+                      'psutil==7.2.2' pyright==1.1.411
+      - name: Type errors must not increase
+        run: python scripts/type_error_budget.py distmeasures

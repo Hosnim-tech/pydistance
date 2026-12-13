@@ -1,0 +1,90 @@
+[build-system]
+# 77 is the floor for PEP 639, which is how the license is declared below.
+requires = ["setuptools>=77.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "distmeasures"
+version = "0.1.0"
+description = "A comprehensive library of distance and similarity measures"
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [
+    { name = "Mohamed Hosni", email = "m.hosni@umi.ac.ma" },
+    { name = "Jaouad Zerhouni", email = "j.zerhouni@edu.umi.ac.ma" },
+    { name = "Rachid Menaoui", email = "menaoui@enim.ac.ma" },
+    { name = "Ibtissam Medarhri", email = "medarhri@enim.ac.ma" },
+    { name = "Amine Faris", email = "a.faris@edu.umi.ac.ma" },
+    { name = "Juan M. Carrillo-de-Gea", email = "jmcdg1@um.es" },
+    { name = "Luis Iribarne", email = "iribarne@ual.es" },
+]
+maintainers = [
+    { name = "Mohamed Hosni", email = "m.hosni@umi.ac.ma" },
+]
+license = "MIT"
+license-files = ["LICENSE.txt"]
+keywords = [
+    "distance",
+    "similarity",
+    "metrics",
+    "categorical",
+    "metric-learning",
+    "information-theory",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Information Analysis",
+    # Declares to PyPI what py.typed already declares to a type checker.
+    "Typing :: Typed",
+]
+# Floors track the oldest releases that support the Python floor above.
+dependencies = [
+    "numpy>=2.1.0",
+    "scipy>=1.14.0",
+    # 1.6 brought validate_data and the estimator tags the learned metrics use.
+    "scikit-learn>=1.6.0",
+    # Imported unguarded by utils/memory_utils to size pairwise chunks; without
+    # it the package cannot be imported at all.
+    "psutil>=5.9.0",
+    # Runs cross_distance and nearest in parallel (n_jobs); also a dependency
+    # of scikit-learn, declared because it is imported directly.
+    "joblib>=1.2.0",
+]
+
+[project.optional-dependencies]
+# pandas and matplotlib are optional at run time (DataFrames are read when
+# given; compare_metrics(...).plot() draws with matplotlib); the tests use both.
+test = ["pytest>=7.0.0", "pandas>=2.2.0", "matplotlib>=3.3.0"]
+examples = ["matplotlib>=3.3.0"]
+# Compiles the dynamic programs of the string and time-series measures. Without
+# it the same code runs as vectorised numpy, with identical results.
+fast = ["numba>=0.61"]
+
+[project.urls]
+Repository = "https://github.com/Hosnim-tech/pydistance"
+Issues = "https://github.com/Hosnim-tech/pydistance/issues"
+Documentation = "https://hosnim-tech.github.io/pydistance/"
+
+[tool.setuptools.packages.find]
+include = ["distmeasures*"]
+
+# PEP 561: the package ships inline annotations, and without this marker a
+# type checker treats it as untyped and ignores every one of them.
+[tool.setuptools.package-data]
+distmeasures = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["distmeasures"]
+# Without this, coverage records the absolute path of the machine that ran the
+# tests. The SonarQube scanner runs in a container where that path does not
+# exist, so it would match nothing and report 0%.
+relative_files = true
